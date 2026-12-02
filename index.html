@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Amatemea · бот мастерской</title>
+<meta name="description" content="Пример Telegram-бота для ювелирной мастерской Amatemea: каталог, заказ, индивидуальное изделие и запись в мастерскую.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EDEDEB;--chat:#F6F6F4;--ink:#141414;--muted:#6B6B68;--line:#DEDEDA;--me:#141414;--meInk:#FAFAF8;--bot:#FFFFFF;--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);font:400 15px/1.45 Manrope,system-ui,sans-serif;color:var(--ink);display:flex;align-items:center;justify-content:center;gap:56px;padding:24px}
+.side{max-width:340px}
+.side img{width:88px;height:88px;border-radius:50%;background:#F4F4F2;border:1px solid var(--line);object-fit:cover}
+.side h1{font-size:34px;line-height:1.05;font-weight:800;letter-spacing:-.03em;margin:22px 0 12px}
+.side p{color:var(--muted)}
+.side ul{list-style:none;margin-top:22px;display:grid;gap:10px}
+.side li{display:flex;gap:10px;align-items:flex-start}
+.side li b{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px}
+.phone{width:390px;height:min(812px,calc(100vh - 48px));background:var(--chat);border-radius:34px;border:1px solid var(--line);box-shadow:0 30px 80px -30px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden;position:relative}
+.top{display:flex;align-items:center;gap:12px;padding:14px 16px;background:#fff;border-bottom:1px solid var(--line)}
+.top img{width:40px;height:40px;border-radius:50%;object-fit:cover;background:#F4F4F2;border:1px solid var(--line)}
+.top b{display:block;font-weight:700}
+.top span{font-size:13px;color:var(--muted)}
+.feed{flex:1;overflow-y:auto;padding:16px 12px 8px;display:flex;flex-direction:column;gap:8px;scroll-behavior:smooth}
+.msg{max-width:84%;padding:10px 13px;border-radius:18px;white-space:pre-line;animation:pop .45s var(--ease) both}
+.msg.bot{background:var(--bot);border-bottom-left-radius:6px;align-self:flex-start;box-shadow:0 1px 0 rgba(0,0,0,.04)}
+.msg.me{background:var(--me);color:var(--meInk);border-bottom-right-radius:6px;align-self:flex-end}
+.msg .t{display:block;text-align:right;font-size:11px;opacity:.5;margin-top:4px}
+@keyframes pop{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+.typing{align-self:flex-start;background:var(--bot);border-radius:18px;padding:12px 14px;display:flex;gap:4px;animation:pop .3s var(--ease) both}
+.typing i{width:7px;height:7px;border-radius:50%;background:#B5B5B0;animation:dot 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes dot{0%,60%,100%{transform:none;opacity:.5}30%{transform:translateY(-4px);opacity:1}}
+.kb{display:grid;grid-template-columns:1fr 1fr;gap:6px;align-self:stretch;animation:pop .45s var(--ease) both}
+.kb button,.chips button{font:600 14px Manrope,sans-serif;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:11px 8px;cursor:pointer;transition:transform .15s,background .2s}
+.kb button:hover,.chips button:hover{background:#F0F0EC}
+.kb button:active,.chips button:active{transform:scale(.97)}
+.kb button.wide{grid-column:1/-1}
+.cards{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 6px;align-self:stretch;animation:pop .5s var(--ease) both;scrollbar-width:none}
+.card{flex:0 0 72%;scroll-snap-align:start;background:#fff;border-radius:18px;overflow:hidden;border:1px solid var(--line)}
+.card img{width:100%;aspect-ratio:4/5;object-fit:cover;display:block}
+.card div{padding:10px 12px 12px}
+.card b{display:block;font-weight:700}
+.card p{font-size:13px;color:var(--muted);margin:3px 0 10px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.card button{width:100%;font:700 14px Manrope,sans-serif;background:var(--ink);color:#fff;border:0;border-radius:10px;padding:10px;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-self:stretch;animation:pop .45s var(--ease) both}
+.chips button{padding:9px 12px}
+.owner{align-self:stretch;border:1px dashed #9B9B96;border-radius:16px;padding:12px;font-size:13px;color:var(--muted);background:#FBFBF9;animation:pop .5s var(--ease) both;white-space:pre-line}
+.owner b{color:var(--ink)}
+.input{display:flex;gap:8px;padding:10px 12px 14px;background:#fff;border-top:1px solid var(--line)}
+.input input{flex:1;font:500 15px Manrope,sans-serif;border:1px solid var(--line);border-radius:20px;padding:10px 14px;outline:none}
+.input input:focus{border-color:var(--ink)}
+.input button{width:42px;height:42px;border-radius:50%;border:0;background:var(--ink);color:#fff;font-size:18px;cursor:pointer}
+.input.off{opacity:.45;pointer-events:none}
+@media (max-width:860px){body{padding:0;display:block}.side{display:none}.phone{width:100%;height:100dvh;border-radius:0;border:0}}
+</style>
+</head>
+<body>
+<aside class="side">
+  <img src="img/logo.png" alt="Логотип Amatemea">
+  <h1>Пример бота для Amatemea</h1>
+  <p>Покупатель из канала выбирает украшение, оформляет заказ или записывается в мастерскую сам, в пару кнопок. Готовая заявка приходит вам в Telegram.</p>
+  <ul>
+    <li><b>1</b>Нажмите «Каталог» и выберите украшение</li>
+    <li><b>2</b>Оформите заказ или запишитесь в мастерскую</li>
+    <li><b>3</b>Внизу увидите, какое сообщение придёт мастеру</li>
+  </ul>
+</aside>
+
+<div class="phone">
+  <div class="top"><img src="img/logo.png" alt=""><div><b>Amatemea</b><span>бот мастерской</span></div></div>
+  <div class="feed" id="feed"></div>
+  <form class="input off" id="inp"><input id="txt" autocomplete="off" placeholder="Сообщение"><button aria-label="Отправить">➤</button></form>
+</div>
+
+<script>
+const ITEMS=[
+ {id:902,n:'Чокер «Грибочек»',d:'Маленький талисман с лесной магией. Чокер из натуральных камней с грибочком.'},
+ {id:849,n:'Жемчужный чокер HOT',d:'Жемчуг разных форм и оттенков с серебряными буквами, покрытыми родием.'},
+ {id:883,n:'Серьги SEX & LOVE',d:'Две серьги, две стороны: энергия желания и нежность.'},
+ {id:845,n:'Серьги «Грани силы»',d:'Чёткие линии и дерзкий характер. Женственность бывает острой.'},
+ {id:851,n:'Дофаминовые кольца',d:'Серебро с цветной нано-керамикой, регулируемый размер.'},
+ {id:816,n:'Кулон «Португальский кораблик»',d:'Ажурное унисекс-украшение редкой формы.'},
+ {id:813,n:'Кулон-осьминог с жемчужиной',d:'Морская стихия в эстетике high fashion.'},
+ {id:814,n:'Моносерьга «Сколопендра»',d:'Пластичная, почти скульптурная форма. Сильный акцент образа.'},
+ {id:835,n:'Падел-коллекция',d:'Лимитированные украшения и брелоки в виде падел-ракеток.'},
+ {id:864,n:'Брелки «Теннис»',d:'Стразовые теннисные мячи, каждый собран вручную.'}
+];
+const feed=document.getElementById('feed'),inp=document.getElementById('inp'),txt=document.getElementById('txt');
+const now=()=>new Date().toTimeString().slice(0,5);
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const scroll=()=>requestAnimationFrame(()=>feed.scrollTop=feed.scrollHeight);
+function add(el){feed.appendChild(el);scroll();return el}
+function me(t){const d=document.createElement('div');d.className='msg me';d.innerHTML=`${t}<span class="t">${now()}</span>`;add(d)}
+async function bot(t,delay=650){const ty=document.createElement('div');ty.className='typing';ty.innerHTML='<i></i><i></i><i></i>';add(ty);await wait(delay);ty.remove();const d=document.createElement('div');d.className='msg bot';d.innerHTML=`${t}<span class="t">${now()}</span>`;add(d)}
+function clearUI(){feed.querySelectorAll('.kb,.chips,.cards').forEach(e=>e.remove())}
+function kb(list){clearUI();const k=document.createElement('div');k.className='kb';list.forEach(([label,fn,wide])=>{const b=document.createElement('button');b.type='button';b.textContent=label;if(wide)b.className='wide';b.onclick=()=>{me(label);clearUI();fn()};k.appendChild(b)});add(k)}
+function chips(list,fn){clearUI();const k=document.createElement('div');k.className='chips';list.forEach(l=>{const b=document.createElement('button');b.type='button';b.textContent=l;b.onclick=()=>{me(l);clearUI();fn(l)};k.appendChild(b)});add(k)}
+function ask(placeholder){return new Promise(res=>{inp.classList.remove('off');txt.placeholder=placeholder;txt.value='';txt.focus();inp.onsubmit=e=>{e.preventDefault();const v=txt.value.trim();if(!v)return;me(v);txt.value='';inp.classList.add('off');txt.placeholder='Сообщение';res(v)}})}
+function owner(t){const d=document.createElement('div');d.className='owner';d.innerHTML=t;add(d)}
+const order={};
+
+async function start(){await bot('Привет! Это мастерская <b>Amatemea</b> 🖤\nАвторские украшения ручной работы для повседневной жизни и вечеринок.\n\nЧто хотите сделать?',900);menu()}
+function menu(){kb([['🛍 Каталог',catalog],['💍 На заказ',custom],['🗓 Записаться в мастерскую',workshop,1],['📍 Как добраться',where],['💬 Написать мастеру',human]])}
+
+async function catalog(){await bot('Листайте вправо и выбирайте 👇');clearUI();const c=document.createElement('div');c.className='cards';
+ ITEMS.forEach(it=>{const d=document.createElement('div');d.className='card';d.innerHTML=`<img src="img/${it.id}.jpg" alt="${it.n}" loading="lazy"><div><b>${it.n}</b><p>${it.d}</p><button type="button">Хочу это</button></div>`;d.querySelector('button').onclick=()=>{me('Хочу: '+it.n);clearUI();buy(it)};c.appendChild(d)});add(c);
+ const k=document.createElement('div');k.className='kb';const b=document.createElement('button');b.className='wide';b.type='button';b.textContent='← В меню';b.onclick=()=>{me('В меню');clearUI();menu()};k.appendChild(b);add(k)}
+
+async function buy(it){order.item=it.n;await bot(`<b>${it.n}</b>, отличный выбор ✨\nКак удобнее получить?`);
+ chips(['Самовывоз из мастерской','Доставка по Москве','Доставка СДЭК по России'],async d=>{order.del=d;await bot('Как к вам обращаться?');const n=await ask('Ваше имя');order.name=n;
+ await bot(`${n}, оставьте телефон или ник в Telegram, мастер напишет с ценой и сроками`);const p=await ask('Телефон или @ник');order.phone=p;
+ await bot('Готово! Заявка у мастера, Алёна ответит вам в ближайшее время 🖤',900);
+ owner(`<b>Так заявка придёт Алёне в Telegram:</b>\n🛍 Новый заказ\nУкрашение: ${order.item}\nПолучение: ${order.del}\nИмя: ${order.name}\nКонтакт: ${order.phone}`);await wait(400);menu()})}
+
+async function custom(){await bot('Сделаем украшение под вас. Что хотите?');chips(['Кольцо','Серьги','Кулон','Чокер','Брелок','Подарок'],async t=>{order.type=t;
+ await bot('Опишите идею в паре слов: настроение, камни, металл, к какому событию');const idea=await ask('Например, серебро и жемчуг, на день рождения');order.idea=idea;
+ await bot('К какой дате нужно?');chips(['Не срочно','До 2 недель','К Новому году'],async d=>{order.date=d;await bot('Оставьте телефон или @ник, мастер обсудит эскиз и цену');const p=await ask('Телефон или @ник');
+ await bot('Спасибо! Алёна посмотрит идею и напишет вам 🖤',900);owner(`<b>Так заявка придёт Алёне:</b>\n💍 Индивидуальный заказ\nТип: ${order.type}\nИдея: ${order.idea}\nСрок: ${order.date}\nКонтакт: ${p}`);await wait(400);menu()})})}
+
+async function workshop(){await bot('Мастерская на Электрозаводской, 21 к41, по предварительной записи.\nВыберите день:');
+ const days=[];const wd=['вс','пн','вт','ср','чт','пт','сб'];for(let i=1;i<=6;i++){const d=new Date(Date.now()+i*864e5);days.push(`${wd[d.getDay()]} ${d.getDate()}.${String(d.getMonth()+1).padStart(2,'0')}`)}
+ chips(days,async day=>{await bot('Свободное время:');chips(['12:00','14:00','16:00','18:30'],async t=>{await bot('Зачем приходите?');chips(['Посмотреть и примерить','Забрать заказ','Обсудить индивидуальный заказ'],async why=>{
+ await bot('Ваше имя и телефон?');const c=await ask('Имя и телефон');await bot(`Записали вас на <b>${day}, ${t}</b> ✅\nЗа день пришлю напоминание.\nАдрес: ул. Электрозаводская, 21 к41`,900);
+ owner(`<b>Так запись придёт Алёне:</b>\n🗓 Запись в мастерскую\n${day}, ${t}\nЦель: ${why}\nКлиент: ${c}`);await wait(400);menu()})})})}
+
+async function where(){await bot('📍 ул. Электрозаводская, 21 к41\nПриходите по предварительной записи, так мастер точно будет на месте.\n\n<a href="https://yandex.ru/maps/?text=%D0%AD%D0%BB%D0%B5%D0%BA%D1%82%D1%80%D0%BE%D0%B7%D0%B0%D0%B2%D0%BE%D0%B4%D1%81%D0%BA%D0%B0%D1%8F%2021%20%D0%BA41%20%D0%9C%D0%BE%D1%81%D0%BA%D0%B2%D0%B0" target="_blank" rel="noopener">Открыть в Яндекс Картах</a>');menu()}
+async function human(){await bot('Напишите вопрос, я передам его Алёне');const q=await ask('Ваш вопрос');await bot('Передал! Ответ придёт сюда же 🖤');owner(`<b>Так вопрос придёт Алёне:</b>\n💬 ${q}`);await wait(400);menu()}
+start();
+</script>
+</body>
+</html>
