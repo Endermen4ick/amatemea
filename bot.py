@@ -1,14 +1,14 @@
-"""Demo bot for Amatemea, jewelry workshop of Alyona (t.me/amatemea, amatemea.ru, Электрозаводская 21 к41).
+"""Bot for Amatemea, jewelry workshop of Alyona (t.me/amatemea, amatemea.ru, Электрозаводская 21 к41).
 
-Today orders go through Instagram direct, WhatsApp and TG DMs; the workshop is by appointment.
+Orders used to go through Instagram direct, WhatsApp and TG DMs; the workshop is by appointment.
 The bot:
-  - catalog: 10 real pieces from the channel with photos (prices are not public, the master answers)
+  - catalog by section; the owner adds, edits and deletes pieces herself from the bot
   - order a piece: delivery choice, contact
   - custom order: type, idea, deadline, contact
   - workshop appointment: day, time, purpose, contact
   - how to get there, question to the master
   - follow-up to those who looked at the catalog and did not order
-Owner (/admin <code> or the demo button): requests, stats, broadcast to everyone in the bot.
+Owner (/admin <code>): products, requests, stats, broadcast to everyone in the bot.
 """
 import datetime as dt
 import json
@@ -25,7 +25,7 @@ API = f"https://api.telegram.org/bot{TOKEN}/"
 STATE_FILE = HERE / "state.json"
 CODE_FILE = HERE / "admin_code.txt"
 MSK = dt.timezone(dt.timedelta(hours=3))
-FOLLOWUP_AFTER_SEC = 120  # demo pacing; in real life a few hours
+FOLLOWUP_AFTER_SEC = 2 * 3600
 IMG = "https://endermen4ick.github.io/amatemea/img/"
 ADDRESS = "Москва, ул. Электрозаводская, 21 к41"
 MAPS = "https://yandex.ru/maps/?text=" + urllib.parse.quote("Москва Электрозаводская 21 к41")
@@ -34,23 +34,26 @@ MONTHS = ["января", "февраля", "марта", "апреля", "ма�
 WEEKDAYS = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"]
 TIMES = ["12:00", "14:00", "16:00", "18:30"]
 
-ITEMS = [
-    (902, "Чокер «Грибочек»", "Маленький талисман с лесной магией. Чокер из натуральных камней с грибочком"),
-    (849, "Жемчужный чокер HOT", "Жемчуг разных форм и оттенков с серебряными буквами, покрытыми родием"),
-    (883, "Серьги SEX & LOVE", "Две серьги, две стороны: энергия желания и нежность"),
-    (845, "Серьги «Грани силы»", "Чёткие линии и дерзкий характер. Женственность бывает острой"),
-    (851, "Дофаминовые кольца", "Серебро с цветной нано-керамикой, регулируемый размер"),
-    (816, "Кулон «Португальский кораблик»", "Ажурное унисекс-украшение редкой формы"),
-    (813, "Кулон-осьминог с жемчужиной", "Морская стихия в эстетике high fashion"),
-    (814, "Моносерьга «Сколопендра»", "Пластичная, почти скульптурная форма. Сильный акцент образа"),
-    (835, "Падел-коллекция", "Лимитированные украшения и брелоки в виде падел-ракеток"),
-    (864, "Брелки «Теннис»", "Стразовые теннисные мячи, каждый собран вручную"),
+CATS = ["На шею", "Серьги", "Каффы", "Темляки", "Докуриватели"]
+SEED = [  # pieces from the channel, shown until the owner replaces them
+    (902, 0, "Чокер «Грибочек»", "Маленький талисман с лесной магией. Чокер из натуральных камней с грибочком"),
+    (849, 0, "Жемчужный чокер HOT", "Жемчуг разных форм и оттенков с серебряными буквами, покрытыми родием"),
+    (816, 0, "Кулон «Португальский кораблик»", "Ажурное унисекс-украшение редкой формы"),
+    (813, 0, "Кулон-осьминог с жемчужиной", "Морская стихия в эстетике high fashion"),
+    (786, 0, "Кулон «Рыба-удильщик»", "Серебро и камень-«фонарик». Унисекс, редкий и немного дерзкий"),
+    (736, 0, "Кулон с ложечкой", "Ложечка выдвигается в один момент: для десерта, кофе и спонтанных «хочу»"),
+    (883, 1, "Серьги SEX & LOVE", "Две серьги, две стороны: энергия желания и нежность"),
+    (845, 1, "Серьги «Грани силы»", "Чёткие линии и дерзкий характер. Женственность бывает острой"),
+    (814, 1, "Моносерьга «Сколопендра»", "Пластичная, почти скульптурная форма. Сильный акцент образа"),
+    (740, 1, "Серьги-кольца с шипами", "Аккуратный блеск и дерзкий акцент. Два размера: 3,5 и 5 см"),
+    (751, 1, "Серьги-кокошники «4 стихии»", "Сила природы и красота русского образа"),
+    (637, 2, "Кафф", "Лёгкий и удобный в носке, дополнит любой образ"),
+    (857, 2, "Кафф с нанокерамикой", "Тот же кафф с цветным нанокерамическим покрытием"),
+    (831, 3, "Темляк «Ажурная рыба»", "Бронзовая бусина ручной работы. Для ножа, ключей или как брелок"),
+    (904, 4, "Докуриватель для сигар", "Авторская работа на заказ. Подарок мужчине, у которого всё есть"),
 ]
-ITEM = {str(i): (n, d) for i, n, d in ITEMS}
-SHORT = {902: "Грибочек", 849: "Чокер HOT", 883: "SEX & LOVE", 845: "Грани силы", 851: "Кольца",
-         816: "Кораблик", 813: "Осьминог", 814: "Сколопендра", 835: "Падел", 864: "Теннис"}
 DELIVERY = {"pick": "Самовывоз из мастерской", "msk": "Доставка по Москве", "rf": "Доставка СДЭК по России"}
-KINDS = ["Кольцо", "Серьги", "Кулон", "Чокер", "Брелок", "Подарок"]
+KINDS = CATS + ["Другое"]
 TERMS = {"free": "Не срочно", "2w": "До 2 недель", "ny": "К Новому году"}
 WHY = {"look": "Посмотреть и примерить", "take": "Забрать заказ", "talk": "Обсудить индивидуальный заказ"}
 
@@ -63,6 +66,10 @@ def default_state():
     return {"admins": [], "clients": {}, "pending": {}, "requests": [], "questions": [], "leads": {}}
 
 
+def seed_products():
+    return [{"id": str(i), "cat": c, "name": n, "desc": d, "price": "", "photo": f"{IMG}{i}.jpg"} for i, c, n, d in SEED]
+
+
 def load_state():
     if STATE_FILE.exists():
         return json.loads(STATE_FILE.read_text(encoding="utf-8"))
@@ -71,6 +78,8 @@ def load_state():
 
 state = load_state()
 pending = state.setdefault("pending", {})
+products = state.setdefault("products", seed_products())
+state.setdefault("next_id", 1)
 
 
 def save():
@@ -147,8 +156,16 @@ def remember(chat_id, user):
 
 MENU = [("🛍 Каталог", "menu:catalog"), ("💍 Украшение на заказ", "menu:custom"),
         ("🗓 Записаться в мастерскую", "menu:visit"), ("📍 Как добраться", "menu:where"),
-        ("💬 Написать мастеру", "menu:ask"), ("👑 Как это видит мастер (демо)", "menu:owner")]
-ADMIN_KB = [[{"text": "📋 Заявки"}, {"text": "📊 Статистика"}], [{"text": "📣 Рассылка по базе"}, {"text": "↩️ Выйти из кабинета"}]]
+        ("💬 Написать мастеру", "menu:ask")]
+ADMIN_KB = [[{"text": "➕ Добавить товар"}, {"text": "🗂 Мои товары"}],
+            [{"text": "📋 Заявки"}, {"text": "📊 Статистика"}],
+            [{"text": "📣 Рассылка по базе"}, {"text": "↩️ Выйти из кабинета"}]]
+SKIP_KB = [[{"text": "Пропустить"}]]
+ADMIN_HELP = ("Это кабинет мастера 👑\nсюда приходят заказы, записи и вопросы\n\n"
+              "➕ Добавить товар: выбираете раздел, присылаете фото, название и цену\n"
+              "🗂 Мои товары: поменять цену, название, описание или удалить\n\n"
+              "чтобы посмотреть бота глазами покупателя, нажмите «Выйти из кабинета». "
+              "вернуться сюда можно командой /admin " + "{code}")
 PHONE_KB = [[{"text": "📱 Отправить мой номер", "request_contact": True}]]
 
 
@@ -159,16 +176,68 @@ def greet(chat_id):
                   "Здесь можно выбрать украшение, заказать своё или записаться в мастерскую 👇", buttons=MENU)
 
 
+def by_id(pid):
+    return next((p for p in products if p["id"] == pid), None)
+
+
+def in_cat(c):
+    return [p for p in products if p["cat"] == c]
+
+
+def caption(p, num=None):
+    head = f"{num}. {p['name']}" if num else p["name"]
+    price = f"{p['price']} ₽" if p["price"] else "цена по запросу"
+    return f"{head}\n{price}" + (f"\n{p['desc']}" if p["desc"] else "")
+
+
 def show_catalog(chat_id, user):
     state["leads"].setdefault(str(chat_id), {"name": who(user), "ts": time.time(), "followed": False, "bought": False})
-    media = [{"type": "photo", "media": f"{IMG}{i}.jpg", "caption": f"{k + 1}. {n}\n{d}"}
-             for k, (i, n, d) in enumerate(ITEMS)]
-    media[0]["caption"] = "🛍 Каталог Amatemea, каждое украшение сделано вручную\n\n" + media[0]["caption"]
-    call("sendMediaGroup", chat_id=chat_id, media=media)
-    rows = [[(f"{k + 1}. {SHORT[i]}", f"want:{i}") for k, (i, n, d) in list(enumerate(ITEMS))[j:j + 2]]
-            for j in range(0, len(ITEMS), 2)]
+    rows = [[(f"{CATS[i]} ({len(in_cat(i))})", f"cat:{i}") for i in range(j, min(j + 2, len(CATS)))]
+            for j in range(0, len(CATS), 2)]
     rows += [[MENU[1]], [("← В меню", "menu:home")]]
-    send(chat_id, "Что понравилось? Нажмите на номер украшения 👇\nНе нашли нужное, сделаем под вас", rows=rows)
+    send(chat_id, "🛍 Каталог Amatemea, каждое украшение сделано вручную\n\nВыберите раздел 👇", rows=rows)
+
+
+def show_cat(chat_id, c):
+    items = in_cat(c)
+    if not items:
+        send(chat_id, f"В разделе «{CATS[c]}» скоро появятся украшения 🖤\nМожно заказать своё",
+             buttons=[MENU[1], ("← Каталог", "menu:catalog")])
+        return
+    for j in range(0, len(items), 10):
+        chunk = items[j:j + 10]
+        if len(chunk) == 1:
+            call("sendPhoto", chat_id=chat_id, photo=chunk[0]["photo"], caption=caption(chunk[0], j + 1))
+        else:
+            call("sendMediaGroup", chat_id=chat_id, media=[
+                {"type": "photo", "media": p["photo"], "caption": caption(p, j + k + 1)} for k, p in enumerate(chunk)])
+    rows = [[(f"{k + 1}. {p['name'][:24]}", f"want:{p['id']}") for k, p in list(enumerate(items))[j:j + 2]]
+            for j in range(0, len(items), 2)]
+    rows += [[MENU[1]], [("← Каталог", "menu:catalog")]]
+    send(chat_id, f"{CATS[c]}: что понравилось? Нажмите на номер 👇\nНе нашли нужное, сделаем под вас", rows=rows)
+
+
+def admin_products(chat_id):
+    send(chat_id, "🗂 Какой раздел открыть?",
+         rows=[[(f"{CATS[i]} ({len(in_cat(i))})", f"acat:{i}") for i in range(j, min(j + 2, len(CATS)))]
+               for j in range(0, len(CATS), 2)])
+
+
+def admin_cat(chat_id, c):
+    items = in_cat(c)
+    if not items:
+        send(chat_id, f"В разделе «{CATS[c]}» пока пусто", buttons=[("➕ Добавить сюда", f"addto:{c}")])
+        return
+    for p in items:
+        call("sendPhoto", chat_id=chat_id, photo=p["photo"], caption=caption(p), reply_markup=markup(rows=[
+            [("✏️ Цена", f"ed:price|{p['id']}"), ("✏️ Название", f"ed:name|{p['id']}")],
+            [("✏️ Описание", f"ed:desc|{p['id']}"), ("🗑 Удалить", f"del:{p['id']}")]]))
+    send(chat_id, f"Это все товары в разделе «{CATS[c]}» ({len(items)})", buttons=[("➕ Добавить сюда", f"addto:{c}")])
+
+
+def add_start(chat_id, c):
+    pending[str(chat_id)] = {"step": "p_photo", "cat": c}
+    send(chat_id, f"Раздел «{CATS[c]}»\nПришлите фото украшения 📷\n\n(отмена /cancel)")
 
 
 def ask_contact(chat_id, text):
@@ -204,7 +273,7 @@ def finish(chat_id, user, st, phone):
     else:
         kind, what = "Запись в мастерскую", f"{ru_day(st['day'])}, {st['time']}, {st['why']}"
         reply = (f"Вы записаны ✅\n\n📅 {ru_day(st['day'])}, {st['time']}\n📍 {ADDRESS}\n\n"
-                 "Мастер подтвердит время. Накануне пришлю напоминание")
+                 "Алёна подтвердит время 🖤")
     state["requests"].append({"kind": kind, "what": what, "name": who(user), "phone": phone, "uid": str(chat_id)})
     lead = state["leads"].get(str(chat_id))
     if lead:
@@ -212,6 +281,44 @@ def finish(chat_id, user, st, phone):
     call("sendMessage", chat_id=chat_id, text="Спасибо 🖤", reply_markup={"remove_keyboard": True})
     send(chat_id, reply, buttons=[("← В меню", "menu:home")])
     notify_admins(f"🔔 {kind}\n{what}\n👤 {who(user)}\n📱 {phone}")
+
+
+def add_step(chat_id, msg, text, st):
+    uid = str(chat_id)
+    if st["step"] == "p_photo":
+        if not msg.get("photo"):
+            send(chat_id, "Нужна фотография 📷 (отмена /cancel)")
+            return
+        st["photo"], st["step"] = msg["photo"][-1]["file_id"], "p_name"
+        if msg.get("caption"):
+            text = msg["caption"].strip()
+        else:
+            send(chat_id, "Как называется украшение?")
+            return
+    if st["step"] == "p_name":
+        if not text:
+            send(chat_id, "Напишите название текстом")
+            return
+        st["name"], st["step"] = text[:60], "p_price"
+        send(chat_id, "Цена в рублях? Только число, например 4500\nили «Пропустить», тогда будет «цена по запросу»", keyboard=SKIP_KB)
+        return
+    if st["step"] == "p_price":
+        price = "" if text == "Пропустить" else re.sub(r"[^\d ]", "", text).strip()
+        if text != "Пропустить" and not price:
+            send(chat_id, "Напишите цену числом, например 4500", keyboard=SKIP_KB)
+            return
+        st["price"], st["step"] = price, "p_desc"
+        send(chat_id, "Короткое описание: камни, металл, размер. Или «Пропустить»", keyboard=SKIP_KB)
+        return
+    if st["step"] == "p_desc":
+        p = {"id": f"n{state['next_id']}", "cat": st["cat"], "name": st["name"], "price": st["price"],
+             "desc": "" if text == "Пропустить" else text[:200], "photo": st["photo"]}
+        state["next_id"] += 1
+        products.append(p)
+        del pending[uid]
+        call("sendPhoto", chat_id=chat_id, photo=p["photo"], caption="Добавил в каталог ✅\n\n" + caption(p),
+             reply_markup=markup(buttons=[("➕ Ещё в этот раздел", f"addto:{p['cat']}")]))
+        send(chat_id, f"Теперь в разделе «{CATS[p['cat']]}» {len(in_cat(p['cat']))} шт.", keyboard=ADMIN_KB)
 
 
 def on_message(msg):
@@ -233,7 +340,8 @@ def _on_message(msg):
             if not is_admin:
                 state["admins"].append(chat_id)
                 state["clients"].pop(uid, None)
-            send(chat_id, "Это кабинет мастера 👑\nсюда приходят заказы, записи и вопросы", keyboard=ADMIN_KB)
+            pending.pop(uid, None)
+            send(chat_id, ADMIN_HELP.format(code=ADMIN_CODE), keyboard=ADMIN_KB)
         else:
             greet(chat_id)
         return
@@ -244,6 +352,14 @@ def _on_message(msg):
     if text.startswith("/start"):
         pending.pop(uid, None)
     if is_admin:
+        if text == "➕ Добавить товар":
+            pending.pop(uid, None)
+            send(chat_id, "В какой раздел добавить?",
+                 rows=[[(CATS[i], f"addto:{i}") for i in range(j, min(j + 2, len(CATS)))] for j in range(0, len(CATS), 2)])
+            return
+        if text == "🗂 Мои товары":
+            pending.pop(uid, None)
+            return admin_products(chat_id)
         if text == "📋 Заявки":
             pending.pop(uid, None)
             return admin_requests(chat_id)
@@ -261,6 +377,23 @@ def _on_message(msg):
             return
 
     st = pending.get(uid)
+    if is_admin and st and st.get("step", "").startswith("p_"):
+        return add_step(chat_id, msg, text, st)
+    if is_admin and st and st.get("step") == "edit":
+        p = by_id(st["pid"])
+        del pending[uid]
+        if not p:
+            send(chat_id, "Этого товара уже нет", keyboard=ADMIN_KB)
+            return
+        if st["field"] == "price":
+            p["price"] = re.sub(r"[^\d ]", "", text).strip()
+        else:
+            p[st["field"]] = "" if text == "Пропустить" else text[:200 if st["field"] == "desc" else 60]
+        call("sendPhoto", chat_id=chat_id, photo=p["photo"], caption="Сохранил ✅\n\n" + caption(p), reply_markup=markup(rows=[
+            [("✏️ Цена", f"ed:price|{p['id']}"), ("✏️ Название", f"ed:name|{p['id']}")],
+            [("✏️ Описание", f"ed:desc|{p['id']}"), ("🗑 Удалить", f"del:{p['id']}")]]))
+        send(chat_id, "Что дальше?", keyboard=ADMIN_KB)
+        return
     if st and st.get("step") == "broadcast":
         if not text:
             send(chat_id, "Пока умею рассылать только текст")
@@ -324,15 +457,39 @@ def on_callback(cb):
         elif arg == "ask":
             pending[uid] = {"step": "ask"}
             send(chat_id, "Напишите вопрос, передам Алёне 🖤")
-        elif arg == "owner":
-            if chat_id not in state["admins"]:
-                state["admins"].append(chat_id)
-                state["clients"].pop(uid, None)
-            send(chat_id, "Это кабинет мастера 👑\nсюда приходят заказы, записи и вопросы\n\n"
-                          "попробуйте: выйдите из кабинета, закажите украшение как покупатель, и сюда придёт уведомление",
-                 keyboard=ADMIN_KB)
+    elif kind == "cat" and arg.isdigit() and int(arg) < len(CATS):
+        show_cat(chat_id, int(arg))
+    elif kind in ("acat", "addto", "ed", "del", "delok") and chat_id not in state["admins"]:
+        greet(chat_id)
+    elif kind == "acat":
+        admin_cat(chat_id, int(arg))
+    elif kind == "addto":
+        add_start(chat_id, int(arg))
+    elif kind == "ed":
+        field, _, pid = arg.partition("|")
+        p = by_id(pid)
+        if not p:
+            send(chat_id, "Этого товара уже нет")
+        else:
+            pending[uid] = {"step": "edit", "field": field, "pid": pid}
+            ask = {"price": "Новая цена числом, или «Пропустить», тогда будет «цена по запросу»",
+                   "name": "Новое название", "desc": "Новое описание, или «Пропустить», чтобы убрать"}[field]
+            send(chat_id, f"{p['name']}\n{ask}\n\n(отмена /cancel)", keyboard=SKIP_KB if field != "name" else None)
+    elif kind == "del":
+        p = by_id(arg)
+        if p:
+            send(chat_id, f"Удалить «{p['name']}» из каталога?", rows=[[("🗑 Да, удалить", f"delok:{arg}"), ("Нет", "noop:")]])
+    elif kind == "delok":
+        drop_buttons(cb)
+        p = by_id(arg)
+        if p:
+            products.remove(p)
+            send(chat_id, f"Удалил «{p['name']}» ✅", keyboard=ADMIN_KB)
+    elif kind == "noop":
+        drop_buttons(cb)
     elif kind == "want":
-        name = ITEM.get(arg, ("Украшение", ""))[0]
+        p = by_id(arg)
+        name = (p["name"] + (f", {p['price']} ₽" if p["price"] else "")) if p else "Украшение"
         pending[uid] = {"step": "delivery", "kind": "order", "item": name}
         send(chat_id, f"{name}, отличный выбор ✨\nКак удобнее получить?",
              buttons=[(v, f"dlv:{k}") for k, v in DELIVERY.items()])
