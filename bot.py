@@ -47,6 +47,8 @@ ITEMS = [
     (864, "Брелки «Теннис»", "Стразовые теннисные мячи, каждый собран вручную"),
 ]
 ITEM = {str(i): (n, d) for i, n, d in ITEMS}
+SHORT = {902: "Грибочек", 849: "Чокер HOT", 883: "SEX & LOVE", 845: "Грани силы", 851: "Кольца",
+         816: "Кораблик", 813: "Осьминог", 814: "Сколопендра", 835: "Падел", 864: "Теннис"}
 DELIVERY = {"pick": "Самовывоз из мастерской", "msk": "Доставка по Москве", "rf": "Доставка СДЭК по России"}
 KINDS = ["Кольцо", "Серьги", "Кулон", "Чокер", "Брелок", "Подарок"]
 TERMS = {"free": "Не срочно", "2w": "До 2 недель", "ny": "К Новому году"}
@@ -159,10 +161,14 @@ def greet(chat_id):
 
 def show_catalog(chat_id, user):
     state["leads"].setdefault(str(chat_id), {"name": who(user), "ts": time.time(), "followed": False, "bought": False})
-    send(chat_id, "🛍 Каталог\nКаждое украшение сделано вручную. Под фото кнопка, чтобы заказать 👇")
-    for i, n, d in ITEMS:
-        send_photo(chat_id, f"{IMG}{i}.jpg", f"{n}\n{d}", [("Хочу это", f"want:{i}")])
-    send(chat_id, "Не нашли нужное? Сделаем под вас", buttons=[MENU[1], ("← В меню", "menu:home")])
+    media = [{"type": "photo", "media": f"{IMG}{i}.jpg", "caption": f"{k + 1}. {n}\n{d}"}
+             for k, (i, n, d) in enumerate(ITEMS)]
+    media[0]["caption"] = "🛍 Каталог Amatemea, каждое украшение сделано вручную\n\n" + media[0]["caption"]
+    call("sendMediaGroup", chat_id=chat_id, media=media)
+    rows = [[(f"{k + 1}. {SHORT[i]}", f"want:{i}") for k, (i, n, d) in list(enumerate(ITEMS))[j:j + 2]]
+            for j in range(0, len(ITEMS), 2)]
+    rows += [[MENU[1]], [("← В меню", "menu:home")]]
+    send(chat_id, "Что понравилось? Нажмите на номер украшения 👇\nНе нашли нужное, сделаем под вас", rows=rows)
 
 
 def ask_contact(chat_id, text):
