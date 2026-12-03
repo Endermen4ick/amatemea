@@ -36,21 +36,21 @@ TIMES = ["12:00", "14:00", "16:00", "18:30"]
 
 CATS = ["На шею", "Серьги", "Каффы", "Темляки", "Докуриватели"]
 SEED = [  # pieces from the channel, shown until the owner replaces them
-    (902, 0, "Чокер «Грибочек»", "Маленький талисман с лесной магией. Чокер из натуральных камней с грибочком"),
-    (849, 0, "Жемчужный чокер HOT", "Жемчуг разных форм и оттенков с серебряными буквами, покрытыми родием"),
-    (816, 0, "Кулон «Португальский кораблик»", "Ажурное унисекс-украшение редкой формы"),
-    (813, 0, "Кулон-осьминог с жемчужиной", "Морская стихия в эстетике high fashion"),
-    (786, 0, "Кулон «Рыба-удильщик»", "Серебро и камень-«фонарик». Унисекс, редкий и немного дерзкий"),
-    (736, 0, "Кулон с ложечкой", "Ложечка выдвигается в один момент: для десерта, кофе и спонтанных «хочу»"),
-    (883, 1, "Серьги SEX & LOVE", "Две серьги, две стороны: энергия желания и нежность"),
-    (845, 1, "Серьги «Грани силы»", "Чёткие линии и дерзкий характер. Женственность бывает острой"),
-    (814, 1, "Моносерьга «Сколопендра»", "Пластичная, почти скульптурная форма. Сильный акцент образа"),
-    (740, 1, "Серьги-кольца с шипами", "Аккуратный блеск и дерзкий акцент. Два размера: 3,5 и 5 см"),
-    (751, 1, "Серьги-кокошники «4 стихии»", "Сила природы и красота русского образа"),
-    (637, 2, "Кафф", "Лёгкий и удобный в носке, дополнит любой образ"),
-    (857, 2, "Кафф с нанокерамикой", "Тот же кафф с цветным нанокерамическим покрытием"),
-    (831, 3, "Темляк «Ажурная рыба»", "Бронзовая бусина ручной работы. Для ножа, ключей или как брелок"),
-    (904, 4, "Докуриватель для сигар", "Авторская работа на заказ. Подарок мужчине, у которого всё есть"),
+    (902, 0, "", "Чокер «Грибочек»", "Маленький талисман с лесной магией. Чокер из натуральных камней с грибочком"),
+    (849, 0, "", "Жемчужный чокер HOT", "Жемчуг разных форм и оттенков с серебряными буквами, покрытыми родием"),
+    (816, 0, "", "Кулон «Португальский кораблик»", "Ажурное унисекс-украшение редкой формы"),
+    (813, 0, "", "Кулон-осьминог с жемчужиной", "Морская стихия в эстетике high fashion"),
+    (786, 0, "", "Кулон «Рыба-удильщик»", "Серебро и камень-«фонарик». Унисекс, редкий и немного дерзкий"),
+    (736, 0, "", "Кулон с ложечкой", "Ложечка выдвигается в один момент: для десерта, кофе и спонтанных «хочу»"),
+    (883, 1, "", "Серьги SEX & LOVE", "Две серьги, две стороны: энергия желания и нежность"),
+    (845, 1, "", "Серьги «Грани силы»", "Чёткие линии и дерзкий характер. Женственность бывает острой"),
+    (814, 1, "", "Моносерьга «Сколопендра»", "Пластичная, почти скульптурная форма. Сильный акцент образа"),
+    (740, 1, "", "Серьги-кольца с шипами", "Аккуратный блеск и дерзкий акцент. Два размера: 3,5 и 5 см"),
+    (751, 1, "", "Серьги-кокошники «4 стихии»", "Сила природы и красота русского образа"),
+    (637, 2, "", "Кафф", "Лёгкий и удобный в носке, дополнит любой образ"),
+    (857, 2, "", "Кафф с нанокерамикой", "Тот же кафф с цветным нанокерамическим покрытием"),
+    (831, 3, "", "Темляк «Ажурная рыба»", "Бронзовая бусина ручной работы. Для ножа, ключей или как брелок"),
+    (904, 4, "", "Докуриватель для сигар", "Авторская работа на заказ. Подарок мужчине, у которого всё есть"),
 ]
 DELIVERY = {"pick": "Самовывоз из мастерской", "msk": "Доставка по Москве", "rf": "Доставка СДЭК по России"}
 KINDS = CATS + ["Другое"]
@@ -67,7 +67,7 @@ def default_state():
 
 
 def seed_products():
-    return [{"id": str(i), "cat": c, "name": n, "desc": d, "price": "", "photo": f"{IMG}{i}.jpg"} for i, c, n, d in SEED]
+    return [{"id": str(i), "cat": c, "name": n, "desc": d, "price": pr, "photo": f"{IMG}{i}.jpg"} for i, c, pr, n, d in SEED]
 
 
 def load_state():
@@ -80,6 +80,8 @@ state = load_state()
 pending = state.setdefault("pending", {})
 products = state.setdefault("products", seed_products())
 state.setdefault("next_id", 1)
+state.setdefault("pay_info", "")  # empty: no payment in the bot, the master writes to the buyer herself
+awaiting = state.setdefault("await", {})  # uid -> request index waiting for a receipt
 
 
 def save():
@@ -158,12 +160,13 @@ MENU = [("🛍 Каталог", "menu:catalog"), ("💍 Украшение на 
         ("🗓 Записаться в мастерскую", "menu:visit"), ("📍 Как добраться", "menu:where"),
         ("💬 Написать мастеру", "menu:ask")]
 ADMIN_KB = [[{"text": "➕ Добавить товар"}, {"text": "🗂 Мои товары"}],
-            [{"text": "📋 Заявки"}, {"text": "📊 Статистика"}],
+            [{"text": "📋 Заявки"}, {"text": "📊 Статистика"}, {"text": "💳 Реквизиты"}],
             [{"text": "📣 Рассылка по базе"}, {"text": "↩️ Выйти из кабинета"}]]
 SKIP_KB = [[{"text": "Пропустить"}]]
 ADMIN_HELP = ("Это кабинет мастера 👑\nсюда приходят заказы, записи и вопросы\n\n"
               "➕ Добавить товар: выбираете раздел, присылаете фото, название и цену\n"
-              "🗂 Мои товары: поменять цену, название, описание или удалить\n\n"
+              "🗂 Мои товары: поменять цену, название, описание или удалить\n"
+              "💳 Реквизиты: куда покупатели переводят оплату. заказ считается оплаченным, только когда вы подтвердите чек\n\n"
               "чтобы посмотреть бота глазами покупателя, нажмите «Выйти из кабинета». "
               "вернуться сюда можно командой /admin " + "{code}")
 PHONE_KB = [[{"text": "📱 Отправить мой номер", "request_contact": True}]]
@@ -246,7 +249,7 @@ def ask_contact(chat_id, text):
 
 def admin_requests(chat_id):
     reqs = state["requests"][-10:]
-    lines = [f"• {r['kind']}\n   {r['what']}\n   {r['name']} · {r.get('phone', '-')}" for r in reqs]
+    lines = [f"• {r['kind']}" + (f" · {r['status']}" if r.get("status") else "") + f"\n   {r['what']}\n   {r['name']} · {r.get('phone', '-')}" for r in reqs]
     parts = ["📋 Заявки\n" + ("\n".join(lines) or "пока нет, оформите заказ сами как покупатель и посмотрите, что придёт сюда")]
     if state["questions"]:
         parts.append("💬 Вопросы\n" + "\n".join(f"• {q['name']}: {q['text']}" for q in state["questions"][-5:]))
@@ -264,9 +267,21 @@ def admin_stats(chat_id):
 
 
 def finish(chat_id, user, st, phone):
+    if st["kind"] == "order" and st.get("price") and state["pay_info"]:
+        rid = len(state["requests"])
+        what = f"{st['item']}, {st['delivery']}"
+        state["requests"].append({"kind": "Заказ из каталога", "what": what, "name": who(user), "phone": phone,
+                                  "uid": str(chat_id), "status": "ждёт оплату"})
+        awaiting[str(chat_id)] = rid
+        call("sendMessage", chat_id=chat_id, text="Спасибо 🖤", reply_markup={"remove_keyboard": True})
+        send(chat_id, f"Ваш заказ\n{st['item']}\n{st['delivery']}\n\n💳 К оплате {st['price']} ₽\n{state['pay_info']}\n\n"
+                      "После перевода пришлите сюда скриншот чека 📎\nЗаказ уйдёт в работу, как только мастер увидит оплату")
+        notify_admins(f"🔔 Новый заказ, ждёт оплату\n{what}\n👤 {who(user)}\n📱 {phone}\n\nкогда покупатель пришлёт чек, он появится здесь")
+        return
     if st["kind"] == "order":
         kind, what = "Заказ из каталога", f"{st['item']}, {st['delivery']}"
-        reply = f"Заявка у мастера ✅\n\n{st['item']}\n{st['delivery']}\n\nАлёна напишет вам с ценой и сроками 🖤"
+        reply = (f"Заявка у мастера ✅\n\n{st['item']}\n{st['delivery']}\n\n"
+                 + ("Алёна напишет вам про оплату и доставку 🖤" if st.get("price") else "Алёна напишет вам с ценой и сроками 🖤"))
     elif st["kind"] == "custom":
         kind, what = "На заказ", f"{st['type']}: {st['idea']} ({st['term']})"
         reply = "Спасибо! Алёна посмотрит идею и напишет вам, обсудите эскиз и цену 🖤"
@@ -360,6 +375,14 @@ def _on_message(msg):
         if text == "🗂 Мои товары":
             pending.pop(uid, None)
             return admin_products(chat_id)
+        if text == "💳 Реквизиты":
+            pending[uid] = {"step": "payinfo"}
+            now_txt = (f"Сейчас покупатели видят так:\n{state['pay_info']}" if state["pay_info"] else
+                       "Сейчас оплата в боте выключена, после заказа вы пишете покупателю сами")
+            send(chat_id, f"{now_txt}\n\nЧтобы покупатели оплачивали прямо в боте, напишите реквизиты: банк, номер карты "
+                          "или телефона, имя получателя. Заказ станет оплаченным, только когда вы подтвердите чек\n\n"
+                          "Напишите «выключить», чтобы убрать оплату из бота\n\n(отмена /cancel)")
+            return
         if text == "📋 Заявки":
             pending.pop(uid, None)
             return admin_requests(chat_id)
@@ -367,9 +390,9 @@ def _on_message(msg):
             pending.pop(uid, None)
             return admin_stats(chat_id)
         if text == "↩️ Выйти из кабинета":
-            pending.pop(uid, None)
-            state["admins"].remove(chat_id)
-            call("sendMessage", chat_id=chat_id, text="Вышли из кабинета", reply_markup={"remove_keyboard": True})
+            pending.pop(uid, None)  # stays an admin, so orders and receipts still reach this chat
+            call("sendMessage", chat_id=chat_id, text="Вышли из кабинета, заказы и чеки будут приходить сюда же. "
+                                                     "Вернуться: /admin", reply_markup={"remove_keyboard": True})
             return greet(chat_id)
         if text == "📣 Рассылка по базе":
             pending[uid] = {"step": "broadcast"}
@@ -393,6 +416,37 @@ def _on_message(msg):
             [("✏️ Цена", f"ed:price|{p['id']}"), ("✏️ Название", f"ed:name|{p['id']}")],
             [("✏️ Описание", f"ed:desc|{p['id']}"), ("🗑 Удалить", f"del:{p['id']}")]]))
         send(chat_id, "Что дальше?", keyboard=ADMIN_KB)
+        return
+    if is_admin and st and st.get("step") == "payinfo":
+        if not text:
+            send(chat_id, "Напишите реквизиты текстом")
+            return
+        del pending[uid]
+        if text.lower() == "выключить":
+            state["pay_info"] = ""
+            send(chat_id, "Оплату в боте выключил ✅ после заказа пишете покупателю сами", keyboard=ADMIN_KB)
+            return
+        state["pay_info"] = text[:300]
+        send(chat_id, f"Сохранил ✅ теперь после заказа покупатели увидят:\n{state['pay_info']}\n\n"
+                      "и пришлют сюда чек, а вы подтвердите оплату кнопкой", keyboard=ADMIN_KB)
+        return
+    if uid in awaiting and not (msg.get("photo") or msg.get("document")) and not st and text and not text.startswith("/"):
+        send(chat_id, f"Пришлите скриншот или фото чека 📎\nбез него мастер не увидит, что оплата ваша\n\n{state['pay_info']}")
+        return
+    if uid in awaiting and (msg.get("photo") or msg.get("document")):
+        photo = (msg.get("photo") or [{}])[-1].get("file_id")
+        doc = (msg.get("document") or {}).get("file_id")
+        rid = awaiting.pop(uid)
+        r = state["requests"][rid]
+        r["status"] = "чек на проверке"
+        cap = f"🧾 Чек по заказу\n{r['what']}\n👤 {r['name']}\n📱 {r['phone']}\n\nпроверьте поступление в банке"
+        kb = markup(rows=[[("✅ Оплата пришла", f"payok:{rid}"), ("❌ Не вижу оплату", f"payno:{rid}")]])
+        for a in state["admins"]:
+            if photo:
+                call("sendPhoto", chat_id=a, photo=photo, caption=cap, reply_markup=kb)
+            else:
+                call("sendDocument", chat_id=a, document=doc, caption=cap, reply_markup=kb)
+        send(chat_id, "Чек у мастера 🖤\nкак только Алёна подтвердит оплату, напишу вам здесь")
         return
     if st and st.get("step") == "broadcast":
         if not text:
@@ -459,7 +513,7 @@ def on_callback(cb):
             send(chat_id, "Напишите вопрос, передам Алёне 🖤")
     elif kind == "cat" and arg.isdigit() and int(arg) < len(CATS):
         show_cat(chat_id, int(arg))
-    elif kind in ("acat", "addto", "ed", "del", "delok") and chat_id not in state["admins"]:
+    elif kind in ("acat", "addto", "ed", "del", "delok", "payok", "payno") and chat_id not in state["admins"]:
         greet(chat_id)
     elif kind == "acat":
         admin_cat(chat_id, int(arg))
@@ -485,12 +539,29 @@ def on_callback(cb):
         if p:
             products.remove(p)
             send(chat_id, f"Удалил «{p['name']}» ✅", keyboard=ADMIN_KB)
+    elif kind in ("payok", "payno"):
+        drop_buttons(cb)
+        r = state["requests"][int(arg)]
+        if kind == "payok":
+            r["status"] = "оплачен"
+            lead = state["leads"].get(r["uid"])
+            if lead:
+                lead["bought"] = True
+            send(int(r["uid"]), f"Оплата получена ✅\n\n{r['what']}\nзаказ в работе, Алёна напишет, когда будет готово 🖤",
+                 buttons=[("← В меню", "menu:home")])
+            send(chat_id, f"Отметил оплаченным ✅ покупателю написал\n{r['what']}", keyboard=ADMIN_KB)
+        else:
+            r["status"] = "ждёт оплату"
+            awaiting[r["uid"]] = int(arg)
+            send(int(r["uid"]), f"Мастер пока не видит оплату 🙏\n\n{state['pay_info']}\n\n"
+                                "проверьте перевод и пришлите чек ещё раз")
+            send(chat_id, "Написал покупателю, что оплаты пока нет", keyboard=ADMIN_KB)
     elif kind == "noop":
         drop_buttons(cb)
     elif kind == "want":
         p = by_id(arg)
         name = (p["name"] + (f", {p['price']} ₽" if p["price"] else "")) if p else "Украшение"
-        pending[uid] = {"step": "delivery", "kind": "order", "item": name}
+        pending[uid] = {"step": "delivery", "kind": "order", "item": name, "price": p["price"] if p else ""}
         send(chat_id, f"{name}, отличный выбор ✨\nКак удобнее получить?",
              buttons=[(v, f"dlv:{k}") for k, v in DELIVERY.items()])
     elif kind == "dlv":
@@ -498,7 +569,8 @@ def on_callback(cb):
         st = pending.get(uid) or {"kind": "order", "item": "Украшение"}
         st.update(step="phone", delivery=DELIVERY.get(arg, arg))
         pending[uid] = st
-        ask_contact(chat_id, "Оставьте телефон или ник в Telegram, мастер напишет с ценой и сроками")
+        ask_contact(chat_id, "Оставьте телефон или ник в Telegram, чтобы мастер с вами связался"
+                    if st.get("price") else "Оставьте телефон или ник в Telegram, мастер напишет с ценой и сроками")
     elif kind == "kind":
         drop_buttons(cb)
         pending[uid] = {"step": "idea", "kind": "custom", "type": arg}
