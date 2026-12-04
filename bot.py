@@ -93,7 +93,7 @@ def call(method, **params):
     data = {k: json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for k, v in params.items()}
     body = urllib.parse.urlencode(data).encode()
     # the PythonAnywhere proxy sometimes answers 503 for a few seconds: retry so messages are not lost
-    tries = 1 if method == "answerCallbackQuery" else 4
+    tries = 1 if method == "answerCallbackQuery" else 5
     for attempt in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(API + method, data=body), timeout=40) as r:
@@ -104,7 +104,7 @@ def call(method, **params):
         except Exception as e:
             print("API error", method, f"try {attempt + 1}/{tries}", e, flush=True)
             if attempt + 1 < tries:
-                time.sleep(1.5 * (attempt + 1))
+                time.sleep(2 ** attempt)  # 1, 2, 4, 8 s: proxy outages last several seconds
     return {"ok": False}
 
 
