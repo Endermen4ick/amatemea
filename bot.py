@@ -16,6 +16,7 @@ import pathlib
 import re
 import secrets
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -90,13 +91,21 @@ def save():
 
 def call(method, **params):
     data = {k: json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for k, v in params.items()}
-    req = urllib.request.Request(API + method, data=urllib.parse.urlencode(data).encode())
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return json.loads(r.read())
-    except Exception as e:
-        print("API error", method, e, flush=True)
-        return {"ok": False}
+    body = urllib.parse.urlencode(data).encode()
+    # the PythonAnywhere proxy sometimes answers 503 for a few seconds: retry so messages are not lost
+    tries = 1 if method == "answerCallbackQuery" else 4
+    for attempt in range(tries):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(API + method, data=body), timeout=40) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:  # Telegram refused the request itself, retrying won't help
+            print("API error", method, e, e.read()[:200], flush=True)
+            return {"ok": False}
+        except Exception as e:
+            print("API error", method, f"try {attempt + 1}/{tries}", e, flush=True)
+            if attempt + 1 < tries:
+                time.sleep(1.5 * (attempt + 1))
+    return {"ok": False}
 
 
 def button(text, data):
@@ -181,6 +190,12 @@ def greet(chat_id):
                   "Авторские украшения ручной работы для повседневной жизни и вечеринок. "
                   "Мастер может работать над одним изделием несколько дней.\n\n"
                   "Здесь можно выбрать украшение, заказать своё или записаться в мастерскую 👇", buttons=MENU)
+
+
+def fmt_price(text):
+    digits = re.sub(r"\D", "", text)
+    # "от 3000 до 5000" would glue into one huge number, so ask again instead
+    return f"{int(digits):,}".replace(",", " ") if digits and len(digits) <= 7 and int(digits) > 0 else ""
 
 
 def by_id(pid):
@@ -332,7 +347,7 @@ def add_step(chat_id, msg, text, st):
         send(chat_id, "Цена в рублях? Только число, например 4500\nили «Пропустить», тогда будет «цена по запросу»", keyboard=SKIP_KB)
         return
     if st["step"] == "p_price":
-        price = "" if text == "Пропустить" else re.sub(r"[^\d ]", "", text).strip()
+        price = "" if text == "Пропустить" else fmt_price(text)
         if text != "Пропустить" and not price:
             send(chat_id, "Напишите цену числом, например 4500", keyboard=SKIP_KB)
             return
@@ -353,6 +368,12 @@ def add_step(chat_id, msg, text, st):
 def on_message(msg):
     try:
         _on_message(msg)
+    except Exception as e:  # never leave the buyer without an answer
+        print("message error", repr(e), flush=True)
+        chat_id = msg["chat"]["id"]
+        pending.pop(str(chat_id), None)
+        send(chat_id, "Что-то пошло не так, давайте начнём заново 🖤")
+        greet(chat_id)
     finally:
         save()
 
@@ -423,7 +444,7 @@ def _on_message(msg):
             send(chat_id, "Этого товара уже нет", keyboard=ADMIN_KB)
             return
         if st["field"] == "price":
-            price = "" if text == "Пропустить" else re.sub(r"[^\d ]", "", text).strip()
+            price = "" if text == "Пропустить" else fmt_price(text)
             if text != "Пропустить" and not price:
                 pending[uid] = st
                 send(chat_id, "Напишите цену числом, например 4500, или «Пропустить»", keyboard=SKIP_KB)
@@ -497,6 +518,19 @@ def _on_message(msg):
             send(int(c), text, buttons=[MENU[0]])
         send(chat_id, f"Отправил {len(state['clients'])} людям ✅", keyboard=ADMIN_KB)
         return
+    if st and st.get("step") == "term" and text and not text.startswith("/"):
+        # a buyer may type the date instead of pressing a button: take it as the answer
+        st.update(step="phone", term=text[:60])
+        ask_contact(chat_id, "Оставьте телефон или ник, мастер обсудит эскиз и цену")
+        return
+    if st and st.get("step") in ("delivery", "why") and not (text or "").startswith("/"):
+        if st["step"] == "delivery":
+            send(chat_id, "Выберите кнопкой, как удобнее получить 👇",
+                 buttons=[(v, f"dlv:{k}") for k, v in DELIVERY.items()] + [("← В меню", "menu:home")])
+        else:
+            send(chat_id, "Выберите кнопкой, зачем приходите 👇",
+                 buttons=[(v, f"why:{k}") for k, v in WHY.items()] + [("← В меню", "menu:home")])
+        return
     if st and st.get("step") == "idea":
         if not text:
             send(chat_id, "Опишите идею текстом, пожалуйста")
@@ -526,6 +560,16 @@ def _on_message(msg):
 
 
 def on_callback(cb):
+    try:
+        _on_callback(cb)
+    except Exception as e:  # a button from an old or broken message: never leave the buyer without an answer
+        print("stale button", cb.get("data"), repr(e), flush=True)
+        pending.pop(str(cb["message"]["chat"]["id"]), None)
+        send(cb["message"]["chat"]["id"], "Эта кнопка устарела, вот свежее меню 🖤")
+        greet(cb["message"]["chat"]["id"])
+
+
+def _on_callback(cb):
     call("answerCallbackQuery", callback_query_id=cb["id"])
     chat_id = cb["message"]["chat"]["id"]
     uid = str(chat_id)
@@ -553,6 +597,8 @@ def on_callback(cb):
             send(chat_id, "Напишите вопрос, передам Алёне 🖤")
     elif kind == "cat" and arg.isdigit() and int(arg) < len(CATS):
         show_cat(chat_id, int(arg))
+    elif kind == "cat":
+        show_catalog(chat_id, user)
     elif kind in ("acat", "addto", "ed", "del", "delok", "payok", "payno", "reply") and chat_id not in state["admins"]:
         greet(chat_id)
     elif kind == "reply":
@@ -587,12 +633,16 @@ def on_callback(cb):
         p = by_id(arg)
         if p:
             send(chat_id, f"Удалить «{p['name']}» из каталога?", rows=[[("🗑 Да, удалить", f"delok:{arg}"), ("Нет", "noop:")]])
+        else:
+            send(chat_id, "Этот товар уже удалён", keyboard=ADMIN_KB)
     elif kind == "delok":
         drop_buttons(cb)
         p = by_id(arg)
         if p:
             products.remove(p)
             send(chat_id, f"Удалил «{p['name']}» ✅", keyboard=ADMIN_KB)
+        else:
+            send(chat_id, "Этот товар уже удалён", keyboard=ADMIN_KB)
     elif kind in ("payok", "payno"):
         drop_buttons(cb)
         r = state["requests"][int(arg)]
