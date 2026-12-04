@@ -124,7 +124,7 @@ def send(chat_id, text, buttons=None, keyboard=None, rows=None):
         params["reply_markup"] = markup(buttons, rows)
     elif keyboard:
         params["reply_markup"] = {"keyboard": keyboard, "resize_keyboard": True, "one_time_keyboard": keyboard is PHONE_KB}
-    call("sendMessage", **params)
+    return call("sendMessage", **params)
 
 
 def send_photo(chat_id, photo, caption, buttons):
@@ -178,7 +178,7 @@ ADMIN_KB = [[{"text": "➕ Добавить товар"}, {"text": "🗂 Мои 
 SKIP_KB = [[{"text": "Пропустить"}]]
 ADMIN_HELP = ("Это кабинет мастера 👑\nсюда приходят заказы, записи и вопросы\n\n"
               "➕ Добавить товар: выбираете раздел, присылаете фото, название и цену\n"
-              "🗂 Мои товары: поменять цену, название, описание или удалить\n"
+              "🗂 Мои товары: поменять цену, название, описание, фото или удалить\n"
               "💳 Реквизиты: куда покупатели переводят оплату. заказ считается оплаченным, только когда вы подтвердите чек\n\n"
               "чтобы посмотреть бота глазами покупателя, нажмите «Выйти из кабинета». "
               "вернуться сюда можно командой /admin " + "{code}")
@@ -258,7 +258,8 @@ def admin_cat(chat_id, c):
     for p in items:
         call("sendPhoto", chat_id=chat_id, photo=p["photo"], caption=caption(p), reply_markup=markup(rows=[
             [("✏️ Цена", f"ed:price|{p['id']}"), ("✏️ Название", f"ed:name|{p['id']}")],
-            [("✏️ Описание", f"ed:desc|{p['id']}"), ("🗑 Удалить", f"del:{p['id']}")]]))
+            [("✏️ Описание", f"ed:desc|{p['id']}"), ("🖼 Фото", f"ed:photo|{p['id']}")],
+            [("🗑 Удалить", f"del:{p['id']}")]]))
     send(chat_id, f"Это все товары в разделе «{CATS[c]}» ({len(items)})", buttons=[("➕ Добавить сюда", f"addto:{c}")])
 
 
@@ -273,11 +274,11 @@ def ask_contact(chat_id, text):
 
 def admin_requests(chat_id):
     reqs = state["requests"][-10:]
-    lines = [f"• {r['kind']}" + (f" · {r['status']}" if r.get("status") else "") + f"\n   {r['what']}\n   {r['name']} · {r.get('phone', '-')}" for r in reqs]
+    lines = [f"• {r['kind']}" + (f" · {r['status']}" if r.get("status") else "") + f"\n   {short(r['what'], 150)}\n   {r['name']} · {r.get('phone', '-')}" for r in reqs]
     parts = ["📋 Заявки\n" + ("\n".join(lines) or "пока нет, оформите заказ сами как покупатель и посмотрите, что придёт сюда")]
     if state["questions"]:
-        parts.append("💬 Вопросы\n" + "\n".join(f"• {q['name']}: {q['text']}" for q in state["questions"][-5:]))
-    send(chat_id, "\n\n".join(parts), keyboard=ADMIN_KB)
+        parts.append("💬 Вопросы\n" + "\n".join(f"• {q['name']}: {short(q['text'], 200)}" for q in state["questions"][-5:]))
+    send(chat_id, "\n\n".join(parts)[:4000], keyboard=ADMIN_KB)
 
 
 def admin_stats(chat_id):
@@ -331,7 +332,8 @@ def add_step(chat_id, msg, text, st):
     uid = str(chat_id)
     if st["step"] == "p_photo":
         if not msg.get("photo"):
-            send(chat_id, "Нужна фотография 📷 (отмена /cancel)")
+            send(chat_id, "Нужна фотография 📷 пришлите её как фото, не файлом (отмена /cancel)" if msg.get("document")
+                 else "Нужна фотография 📷 (отмена /cancel)")
             return
         st["photo"], st["step"] = msg["photo"][-1]["file_id"], "p_name"
         if msg.get("caption"):
@@ -397,7 +399,10 @@ def _on_message(msg):
         return
     if text == "/cancel":
         pending.pop(uid, None)
-        call("sendMessage", chat_id=chat_id, text="Отменил", reply_markup={"remove_keyboard": True})
+        if is_admin:
+            send(chat_id, "Отменил", keyboard=ADMIN_KB)
+        else:
+            call("sendMessage", chat_id=chat_id, text="Отменил", reply_markup={"remove_keyboard": True})
         return
     if text.startswith("/start"):
         pending.pop(uid, None)
@@ -450,6 +455,12 @@ def _on_message(msg):
                 send(chat_id, "Напишите цену числом, например 4500, или «Пропустить»", keyboard=SKIP_KB)
                 return
             p["price"] = price
+        elif st["field"] == "photo":
+            if not msg.get("photo"):
+                pending[uid] = st
+                send(chat_id, "Пришлите новое фото как фото, не файлом (отмена /cancel)")
+                return
+            p["photo"] = msg["photo"][-1]["file_id"]
         elif st["field"] == "name":
             if not text or text == "Пропустить":
                 pending[uid] = st
@@ -464,7 +475,8 @@ def _on_message(msg):
             p["desc"] = "" if text == "Пропустить" else text[:200]
         call("sendPhoto", chat_id=chat_id, photo=p["photo"], caption="Сохранил ✅\n\n" + caption(p), reply_markup=markup(rows=[
             [("✏️ Цена", f"ed:price|{p['id']}"), ("✏️ Название", f"ed:name|{p['id']}")],
-            [("✏️ Описание", f"ed:desc|{p['id']}"), ("🗑 Удалить", f"del:{p['id']}")]]))
+            [("✏️ Описание", f"ed:desc|{p['id']}"), ("🖼 Фото", f"ed:photo|{p['id']}")],
+            [("🗑 Удалить", f"del:{p['id']}")]]))
         send(chat_id, "Что дальше?", keyboard=ADMIN_KB)
         return
     if is_admin and st and st.get("step") == "payinfo":
@@ -481,12 +493,18 @@ def _on_message(msg):
                       "и пришлют сюда чек, а вы подтвердите оплату кнопкой", keyboard=ADMIN_KB)
         return
     if is_admin and st and st.get("step") == "reply":
-        if not text:
+        if not text and not msg.get("message_id"):
             send(chat_id, "Напишите ответ текстом (отмена /cancel)")
             return
         del pending[uid]
-        res = call("sendMessage", chat_id=int(st["to"]), text=f"💬 Алёна:\n\n{text}",
-                   reply_markup=markup(buttons=[("💬 Ответить мастеру", "menu:ask"), ("← В меню", "menu:home")]))
+        back = markup(buttons=[("💬 Ответить мастеру", "menu:ask"), ("← В меню", "menu:home")])
+        if text:
+            res = call("sendMessage", chat_id=int(st["to"]), text=f"💬 Алёна:\n\n{text}", reply_markup=back)
+        else:  # a photo, voice or video goes to the buyer as it is
+            res = call("sendMessage", chat_id=int(st["to"]), text="💬 Алёна:")
+            if res.get("ok", True):
+                res = call("copyMessage", chat_id=int(st["to"]), from_chat_id=chat_id, message_id=msg["message_id"],
+                           reply_markup=back)
         send(chat_id, "Отправил ✅" if res.get("ok", True) else "Не получилось отправить, возможно человек остановил бота",
              keyboard=ADMIN_KB)
         return
@@ -514,9 +532,9 @@ def _on_message(msg):
             send(chat_id, "Пока умею рассылать только текст")
             return
         del pending[uid]
-        for c in state["clients"]:
-            send(int(c), text, buttons=[MENU[0]])
-        send(chat_id, f"Отправил {len(state['clients'])} людям ✅", keyboard=ADMIN_KB)
+        got = sum(1 for c in list(state["clients"]) if send(int(c), text, buttons=[MENU[0]]).get("ok", True))
+        send(chat_id, f"Рассылка отправлена ✅\nполучили {got} из {len(state['clients'])}"
+                      + ("\nостальные остановили бота" if got < len(state["clients"]) else ""), keyboard=ADMIN_KB)
         return
     if st and st.get("step") == "term" and text and not text.startswith("/"):
         # a buyer may type the date instead of pressing a button: take it as the answer
@@ -546,12 +564,19 @@ def _on_message(msg):
         del pending[uid]
         return finish(chat_id, user, st, phone)
     if st and st.get("step") == "ask":
-        if not text:
+        if not text and not msg.get("message_id"):
             send(chat_id, "Напишите вопрос текстом, пожалуйста")
             return
         del pending[uid]
-        state["questions"].append({"name": who(user), "text": text})
-        notify_admins(f"💬 Вопрос от {who(user)}\n\n{text}", uid=uid)
+        if text:
+            state["questions"].append({"name": who(user), "text": text})
+            notify_admins(f"💬 Вопрос от {who(user)}\n\n{text}", uid=uid)
+        else:  # a photo, voice or video: copy it to the owner as it is
+            label = (msg.get("caption") or "").strip() or "фото или голосовое"
+            state["questions"].append({"name": who(user), "text": f"[{label}]"})
+            for a in state["admins"]:
+                call("copyMessage", chat_id=a, from_chat_id=chat_id, message_id=msg["message_id"])
+            notify_admins(f"💬 Вопрос от {who(user)}, вложение выше", uid=uid)
         send(chat_id, "Передал мастеру, ответ придёт сюда же 🖤", buttons=[("← В меню", "menu:home")])
         return
 
@@ -594,7 +619,7 @@ def _on_callback(cb):
                  buttons=[("Открыть в Яндекс Картах", MAPS), ("🗓 Записаться", "menu:visit"), ("← В меню", "menu:home")])
         elif arg == "ask":
             pending[uid] = {"step": "ask"}
-            send(chat_id, "Напишите вопрос, передам Алёне 🖤")
+            send(chat_id, "Напишите вопрос, передам Алёне 🖤\nможно приложить фото")
     elif kind == "cat" and arg.isdigit() and int(arg) < len(CATS):
         show_cat(chat_id, int(arg))
     elif kind == "cat":
@@ -604,7 +629,7 @@ def _on_callback(cb):
     elif kind == "reply":
         pending[uid] = {"step": "reply", "to": arg}
         name = state["clients"].get(arg, "покупателю")
-        send(chat_id, f"Напишите ответ для {name}, бот перешлёт его от вашего имени\n\n(отмена /cancel)")
+        send(chat_id, f"Напишите ответ для {name}, можно фото или голосовое. Бот перешлёт его от вашего имени\n\n(отмена /cancel)")
     elif kind == "cancelorder":
         rid = awaiting.pop(uid, None)
         if rid is None:
@@ -627,12 +652,13 @@ def _on_callback(cb):
         else:
             pending[uid] = {"step": "edit", "field": field, "pid": pid}
             ask = {"price": "Новая цена числом, или «Пропустить», тогда будет «цена по запросу»",
+                   "photo": "Пришлите новое фото 📷",
                    "name": "Новое название", "desc": "Новое описание, или «Пропустить», чтобы убрать"}[field]
-            send(chat_id, f"{p['name']}\n{ask}\n\n(отмена /cancel)", keyboard=SKIP_KB if field != "name" else None)
+            send(chat_id, f"{p['name']}\n{ask}\n\n(отмена /cancel)", keyboard=SKIP_KB if field in ("price", "desc") else None)
     elif kind == "del":
         p = by_id(arg)
         if p:
-            send(chat_id, f"Удалить «{p['name']}» из каталога?", rows=[[("🗑 Да, удалить", f"delok:{arg}"), ("Нет", "noop:")]])
+            send(chat_id, f"Удалить из каталога?\n{p['name']}", rows=[[("🗑 Да, удалить", f"delok:{arg}"), ("Нет", "noop:")]])
         else:
             send(chat_id, "Этот товар уже удалён", keyboard=ADMIN_KB)
     elif kind == "delok":
@@ -640,13 +666,15 @@ def _on_callback(cb):
         p = by_id(arg)
         if p:
             products.remove(p)
-            send(chat_id, f"Удалил «{p['name']}» ✅", keyboard=ADMIN_KB)
+            send(chat_id, f"Удалил ✅\n{p['name']}", keyboard=ADMIN_KB)
         else:
             send(chat_id, "Этот товар уже удалён", keyboard=ADMIN_KB)
     elif kind in ("payok", "payno"):
         drop_buttons(cb)
         r = state["requests"][int(arg)]
-        if kind == "payok":
+        if r.get("status") != "чек на проверке":
+            send(chat_id, f"Этот заказ уже {r.get('status') or 'обработан'}\n{r['what']}", keyboard=ADMIN_KB)
+        elif kind == "payok":
             r["status"] = "оплачен"
             lead = state["leads"].get(r["uid"])
             if lead:
