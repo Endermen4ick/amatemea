@@ -93,7 +93,8 @@ def call(method, **params):
     data = {k: json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for k, v in params.items()}
     body = urllib.parse.urlencode(data).encode()
     # the PythonAnywhere proxy sometimes answers 503 for a few seconds: retry so messages are not lost
-    tries = 1 if method == "answerCallbackQuery" else 5
+    # hiding old buttons and the button spinner are cosmetic: one try, so a proxy outage does not slow the answer
+    tries = 1 if method in ("answerCallbackQuery", "editMessageReplyMarkup") else 5
     for attempt in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(API + method, data=body), timeout=40) as r:
@@ -690,7 +691,8 @@ def _on_callback(cb):
             r["status"] = "ждёт оплату"
             awaiting[r["uid"]] = int(arg)
             send(int(r["uid"]), f"Мастер пока не видит оплату 🙏\n\n{state['pay_info']}\n\n"
-                                "проверьте перевод и пришлите чек ещё раз")
+                                "проверьте перевод и пришлите чек ещё раз",
+                 buttons=[("Отменить заказ", "cancelorder:"), ("← В меню", "menu:home")])
             send(chat_id, "Написал покупателю, что оплаты пока нет", keyboard=ADMIN_KB)
     elif kind == "noop":
         drop_buttons(cb)
