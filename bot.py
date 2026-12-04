@@ -500,11 +500,15 @@ def _on_message(msg):
         back = markup(buttons=[("💬 Ответить мастеру", "menu:ask"), ("← В меню", "menu:home")])
         if text:
             res = call("sendMessage", chat_id=int(st["to"]), text=f"💬 Алёна:\n\n{text}", reply_markup=back)
-        else:  # a photo, voice or video goes to the buyer as it is
-            res = call("sendMessage", chat_id=int(st["to"]), text="💬 Алёна:")
-            if res.get("ok", True):
-                res = call("copyMessage", chat_id=int(st["to"]), from_chat_id=chat_id, message_id=msg["message_id"],
-                           reply_markup=back)
+        else:  # a photo, voice or video goes to the buyer as it is, signed in its caption
+            cap = "💬 Алёна" + (f"\n\n{msg['caption']}" if msg.get("caption") else "")
+            res = call("copyMessage", chat_id=int(st["to"]), from_chat_id=chat_id, message_id=msg["message_id"],
+                       caption=cap, reply_markup=back)
+            if not res.get("ok", True):  # stickers and round videos have no caption
+                res = call("sendMessage", chat_id=int(st["to"]), text="💬 Алёна:")
+                if res.get("ok", True):
+                    res = call("copyMessage", chat_id=int(st["to"]), from_chat_id=chat_id,
+                               message_id=msg["message_id"], reply_markup=back)
         send(chat_id, "Отправил ✅" if res.get("ok", True) else "Не получилось отправить, возможно человек остановил бота",
              keyboard=ADMIN_KB)
         return
@@ -628,7 +632,7 @@ def _on_callback(cb):
         greet(chat_id)
     elif kind == "reply":
         pending[uid] = {"step": "reply", "to": arg}
-        name = state["clients"].get(arg, "покупателю")
+        name = state["clients"].get(arg, "покупателя")
         send(chat_id, f"Напишите ответ для {name}, можно фото или голосовое. Бот перешлёт его от вашего имени\n\n(отмена /cancel)")
     elif kind == "cancelorder":
         rid = awaiting.pop(uid, None)
